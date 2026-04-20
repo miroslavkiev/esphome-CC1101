@@ -1,0 +1,101 @@
+esphome:
+  name: gate-cc1101
+  friendly_name: gate_cc1101
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: "dqe5aUda99QWB2oIMz8otndKpm1kl8SWKXX515j82Ig="
+
+ota:
+  - platform: esphome
+    password: "fb82f5211f8b99167ab683177207a1f2"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  ap:
+    ssid: "Gate-Cc1101 Fallback Hotspot"
+    password: "QjH82C4OjHOQ"
+
+captive_portal:
+
+spi:
+  clk_pin: GPIO11
+  mosi_pin: GPIO12
+  miso_pin: GPIO13
+
+cc1101:
+  cs_pin: GPIO10
+  frequency: 433.92MHz
+
+remote_receiver:
+  pin: GPIO8
+  dump:
+    - raw
+  tolerance: 50%
+  filter: 50us
+  idle: 4ms
+
+remote_transmitter:
+  pin: GPIO9
+  carrier_duty_percent: 100%
+  # Забороняємо переходити до наступного кроку скрипта, поки RMT повністю не передасть усі 20 пакетів
+  non_blocking: false
+  rmt_symbols: 128
+
+script:
+  - id: send_front_door
+    mode: single
+    then:
+      # Вмикаємо режим передачі
+      - cc1101.begin_tx:
+      # Даємо 20 мс чипу CC1101 на стабілізацію PLL (фазового автопідлаштування частоти)
+      - delay: 20ms
+      - repeat:
+          count: 5
+          then:
+            - remote_transmitter.transmit_raw:
+                code: [434, -799, 443, -766, 453, -792, 455, -770, 428, -795, 456, -766,
+                       459, -766, 461, -767, 457, -766, 459, -767, 461, -370, 856, -773,
+                       456, -769, 458, -370, 855, -772, 459, -768, 456, -368, 853, -773,
+                       460, -370, 856, -342, 876, -367, 856, -772, 462, -370, 858, -773,
+                       457, -367, 854, -772, 461, -369, 857, -773, 455, -367, 853, -367,
+                       856, -366, 858, -773, 460, -368, 854, -774, 461, -367, 855, -766, 461, -4000]
+      # Перемикаємось назад в режим прослуховування тільки коли ефір зачищено
+      - cc1101.begin_rx:
+
+  - id: send_rear_door
+    mode: single
+    then:
+      - cc1101.begin_tx:
+      - delay: 20ms
+      - repeat:
+          count: 5
+          then:
+            - remote_transmitter.transmit_raw:
+                code: [438, -786, 449, -764, 451, -795, 455, -769, 457, -772, 433, -791,
+                       456, -766, 458, -767, 461, -766, 461, -767, 458, -370, 854, -772,
+                       461, -772, 434, -367, 876, -772, 458, -771, 458, -370, 856, -767,
+                       458, -367, 853, -367, 857, -366, 859, -792, 438, -370, 860, -773,
+                       460, -367, 855, -767, 460, -367, 856, -792, 438, -370, 861, -772,
+                       456, -368, 852, -774, 460, -367, 854, -767, 461, -367, 855, -366, 883, -4000]
+      - cc1101.begin_rx:
+
+button:
+  - platform: template
+    name: "Front Door"
+    on_press:
+      - script.execute: send_front_door
+
+  - platform: template
+    name: "Rear Door"
+    on_press:
+      - script.execute: send_rear_door
